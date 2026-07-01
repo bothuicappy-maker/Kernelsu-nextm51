@@ -1,0 +1,50 @@
+name: Build Kernel M51 + KernelSU v0.9.5
+on:
+  workflow_dispatch: # Chạy thủ công
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Lấy mã nguồn nhân
+        uses: actions/checkout@v4
+        with:
+          repository: dheerajgattupalli/sm6150_m51
+          ref: master
+          path: kernel
+
+      - name: Cài đặt công cụ cần thiết
+        run: |
+          sudo apt update -y
+          sudo apt install -y git build-essential flex bison libssl-dev libelf-dev bc libncurses-dev
+          git clone https://github.com/its-pointless/gcc-aarch64-linux-gnu ~/gcc
+          echo "$HOME/gcc/bin" >> $GITHUB_PATH
+
+      - name: Thêm KernelSU v0.9.5 — hỗ trợ nhân 4.14
+        working-directory: kernel
+        run: |
+          curl -LSs https://raw.githubusercontent.com/tiann/KernelSU/v0.9.5/kernel/setup.sh | bash
+
+      - name: Cấu hình & Biên dịch
+        working-directory: kernel
+        run: |
+          export ARCH=arm64
+          export CROSS_COMPILE=aarch64-linux-gnu-
+          make mrproper
+          make m51_defconfig
+          echo -e "CONFIG_KSU=y\nCONFIG_KPROBES=y\nCONFIG_HAVE_KPROBES=y\nCONFIG_KPROBE_EVENTS=y\nCONFIG_MODULES=y" >> .config
+          make -j$(nproc) Image.gz-dtb
+
+      - name: Đóng gói thành tệp cài đặt
+        working-directory: kernel
+        run: |
+          cp arch/arm64/boot/Image.gz-dtb AnyKernel3/
+          cd AnyKernel3
+          zip -r KernelSU-M51-crDroid.zip *
+
+      - name: Tải kết quả xuống
+        uses: actions/upload-artifact@v4
+        with:
+          path: kernel/AnyKernel3/KernelSU-M51-crDroid.zip
+          name: Kernel-M51-v0.9.5
+          
